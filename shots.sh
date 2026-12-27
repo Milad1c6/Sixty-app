@@ -55,16 +55,5 @@ adb exec-out screencap -p > shots/3-connected.png
 echo "CONNECTED: $(texts)" >> shots/report.txt
 tap 'تنظیمات|Settings'; sleep 3
 adb exec-out screencap -p > shots/4-settings.png
-# اتصال خودکار با لینک اشتراک (دکمه‌ی ربات): اول قطع، بعد فقط لینک
-tap 'خانه|Home'; sleep 3
-tap 'Stop Service|توقف.*|Stop.*|قطع.*|خاموش.*'; sleep 6
-mkdir -p subsrv
-printf 'ss://%s@10.0.2.2:8388#Auto-Sub\n' "$(printf 'aes-128-gcm:sixtytest' | base64 -w0)" | base64 -w0 > subsrv/s
-(cd subsrv && python3 -m http.server 8899 >/dev/null 2>&1 &)
-adb reverse tcp:8899 tcp:8899
-adb shell "am start -a android.intent.action.VIEW -d 'sixtyvpn://install-sub?url=http%3A%2F%2F127.0.0.1%3A8899%2Fs' com.sixtyvpn.app"
-sleep 8; tap 'OK|Ok|تأیید|قبول'; sleep 10
-adb exec-out screencap -p > shots/6-auto.png
-echo "AUTO: $(texts)" >> shots/report.txt
 adb logcat -d | grep -A25 'FATAL EXCEPTION' | head -60 > shots/crash.txt || true
 cp server.log shots/server.log
