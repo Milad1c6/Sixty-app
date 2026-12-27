@@ -47,6 +47,8 @@ tap 'سرورها|Servers'; sleep 4
 adb exec-out screencap -p > shots/2-servers.png
 echo "SERVERS: $(texts)" >> shots/report.txt
 tap 'خانه|Home'; sleep 3
+adb shell input swipe 200 1778 800 1250 700; sleep 2
+adb exec-out screencap -p > shots/5-dragged.png
 tap 'Start Service|شروع.*|Start.*|اتصال.*|روشن.*'; sleep 4
 tap 'OK|Ok|تأیید|قبول'; sleep 12
 adb exec-out screencap -p > shots/3-connected.png
