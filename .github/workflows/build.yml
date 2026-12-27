@@ -2,7 +2,7 @@ name: Build Sixty VPN
 on:
   workflow_dispatch:
   push:
-    paths: ['brand.zip', '.github/workflows/build.yml']
+    paths: ['brand.zip', 'shots.sh', '.github/workflows/build.yml']
 permissions:
   contents: write
 env:
@@ -75,3 +75,31 @@ jobs:
         run: |
           cp "$(find src/V2rayNG/app/build/outputs/apk -name '*arm64-v8a*.apk' | head -1)" SixtyVPN.apk
           gh release create "build-$GITHUB_RUN_ID" SixtyVPN.apk --title "Sixty VPN" --notes "Android (arm64). Based on v2rayNG, GPL-3.0; source in this repository." --latest
+  screens:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: SixtyVPN
+          path: apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          script: bash shots.sh
+      - name: Save screenshots
+        run: |
+          cd shots
+          git init -q -b screens
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add . && git commit -qm screenshots
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" screens
