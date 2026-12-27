@@ -68,13 +68,6 @@ jobs:
           path: |
             src/V2rayNG/app/build/outputs/apk/*/release/*arm64-v8a*.apk
             src/V2rayNG/app/build/outputs/apk/*/release/*universal*.apk
-      - name: Publish download link
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          cp "$(find src/V2rayNG/app/build/outputs/apk -name '*arm64-v8a*.apk' | head -1)" SixtyVPN.apk
-          gh release create "build-$GITHUB_RUN_ID" SixtyVPN.apk --title "Sixty VPN" --notes "Android (arm64). Based on v2rayNG, GPL-3.0; source in this repository." --latest
   screens:
     needs: build
     runs-on: ubuntu-latest
@@ -103,3 +96,12 @@ jobs:
           git config user.email github-actions@users.noreply.github.com
           git add . && git commit -qm screenshots
           git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" screens
+      - name: Publish download link
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          test ! -s shots/crash.txt || { echo "::error::app crashed in emulator test"; exit 1; }
+          cp "$(find apk -name '*arm64-v8a*.apk' | head -1)" SixtyVPN.apk
+          gh release create "build-$GITHUB_RUN_ID" SixtyVPN.apk --title "Sixty VPN" --notes "Android (arm64). Based on v2rayNG, GPL-3.0; source in this repository." --latest

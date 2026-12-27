@@ -1,32 +1,55 @@
 #!/bin/bash
-# اسکرین‌شات خودکار روی شبیه‌ساز
+# تست خودکار روی شبیه‌ساز: نصب، افزودن سرور واقعی، پینگ، اتصال، اسکرین‌شات
 mkdir -p shots
+# سرور آزمایشی روی همین ماشین (از شبیه‌ساز: 10.0.2.2)
+curl -sfL -o xray.zip https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip
+unzip -qo xray.zip -d xray
+cat > server.json <<'J'
+{"inbounds":[{"port":8388,"protocol":"shadowsocks","settings":{"method":"aes-128-gcm","password":"sixtytest","network":"tcp,udp"}}],"outbounds":[{"protocol":"freedom"}]}
+J
+./xray/xray run -c server.json > server.log 2>&1 &
+
 adb install -r -g "$(find apk -name '*universal*.apk' | head -1)"
+adb shell cmd locale set-app-locales com.sixtyvpn.app --locales fa
 adb logcat -c
 adb shell monkey -p com.sixtyvpn.app -c android.intent.category.LAUNCHER 1
 sleep 20
-for n in Germany Finland; do
-  adb shell "am start -a android.intent.action.VIEW -d 'sixtyvpn://install-config?url=vless%3A%2F%2F00000000-0000-0000-0000-000000000000%40example.com%3A443%3Fsecurity%3Dtls%26type%3Dws%23$n' com.sixtyvpn.app"
-  sleep 6
-done
+LINK="ss%3A%2F%2F$(printf 'aes-128-gcm:sixtytest' | base64 -w0 | sed 's/=/%3D/g')%4010.0.2.2%3A8388%23Sixty-Test"
+adb shell "am start -a android.intent.action.VIEW -d 'sixtyvpn://install-config?url=$LINK' com.sixtyvpn.app"
+sleep 8
 adb shell monkey -p com.sixtyvpn.app -c android.intent.category.LAUNCHER 1
-sleep 6
+sleep 10
+
+ui() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull -q /sdcard/u.xml u.xml; }
+# tap <regex> روی text یا content-desc
 tap() {
-  adb shell uiautomator dump /sdcard/u.xml >/dev/null
-  adb pull -q /sdcard/u.xml u.xml
-  read x y < <(python3 -c "
-import re
-s=open('u.xml').read()
-m=re.findall(r'text=\"$1\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',s)
-if m:
-  a,b,c,d=map(int,m[-1]); print((a+c)//2,(b+d)//2)
-")
-  [ -n "$x" ] && adb shell input tap $x $y
-  sleep 4
+  ui
+  read x y < <(python3 - "$1" <<'P'
+import re,sys
+for n in re.findall(r'<node [^>]*>', open('u.xml', encoding='utf-8').read()):
+    t = re.search(r' text="([^"]*)"', n).group(1); d = re.search(r'content-desc="([^"]*)"', n).group(1)
+    if re.fullmatch(sys.argv[1], t) or re.fullmatch(sys.argv[1], d):
+        a, b, c, e = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups())
+        print((a + c) // 2, (b + e) // 2); break
+P
+)
+  if [ -n "$x" ]; then adb shell input tap $x $y; else echo "not found: $1" >> shots/report.txt; fi
 }
+texts() { ui; python3 -c "
+import re;print(' | '.join(t for t in re.findall(r' text=\"([^\"]+)\"', open('u.xml',encoding='utf-8').read())))"; }
+
 adb exec-out screencap -p > shots/1-home.png
-tap Servers
+echo "HOME: $(texts)" >> shots/report.txt
+tap 'سرورها|Servers'; sleep 4
 adb exec-out screencap -p > shots/2-servers.png
-tap Settings
-adb exec-out screencap -p > shots/3-settings.png
+echo "SERVERS: $(texts)" >> shots/report.txt
+tap 'خانه|Home'; sleep 3
+tap 'Start Service|شروع.*|Start.*|اتصال.*|روشن.*'; sleep 4
+tap 'OK|Ok|تأیید|قبول'; sleep 12
+adb exec-out screencap -p > shots/3-connected.png
+echo "CONNECTED: $(texts)" >> shots/report.txt
+adb shell dumpsys connectivity | grep -c 'VPN' >> shots/report.txt
+tap 'تنظیمات|Settings'; sleep 3
+adb exec-out screencap -p > shots/4-settings.png
 adb logcat -d | grep -A25 'FATAL EXCEPTION' | head -60 > shots/crash.txt || true
+cp server.log shots/server.log
