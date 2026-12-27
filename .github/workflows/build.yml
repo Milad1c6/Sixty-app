@@ -1,8 +1,10 @@
 name: Build Sixty VPN
 on:
   workflow_dispatch:
+  push:
+    paths: ['brand.zip', '.github/workflows/build.yml']
 permissions:
-  contents: read
+  contents: write
 env:
   BOT: SixtyVpnbot          # یوزرنیم ربات فروش (بدون @)
   UPSTREAM: '2.4.9'         # نسخه‌ی v2rayNG
@@ -59,10 +61,17 @@ jobs:
             -Pandroid.injected.signing.store.file="$RUNNER_TEMP/sixty.p12" \
             -Pandroid.injected.signing.store.password="$KEY_PASS" \
             -Pandroid.injected.signing.key.alias=sixty \
-            -Pandroid.injected.signing.key.password="$KEY_PASS"
+            -Pandroid.injected.signing.key.password="$KEY_PASS" 2>&1 | tee build.log || { grep -E "^e: |What went wrong" -A2 build.log | head -12 | sed "s/^/::error::/"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: SixtyVPN
           path: |
             src/V2rayNG/app/build/outputs/apk/*/release/*arm64-v8a*.apk
             src/V2rayNG/app/build/outputs/apk/*/release/*universal*.apk
+      - name: Publish download link
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cp "$(find src/V2rayNG/app/build/outputs/apk -name '*arm64-v8a*.apk' | head -1)" SixtyVPN.apk
+          gh release create "build-$GITHUB_RUN_ID" SixtyVPN.apk --title "Sixty VPN" --notes "Android (arm64). Based on v2rayNG, GPL-3.0; source in this repository." --latest
