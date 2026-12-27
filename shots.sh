@@ -40,6 +40,9 @@ import re;print(' | '.join(t for t in re.findall(r' text=\"([^\"]+)\"', open('u.
 
 adb exec-out screencap -p > shots/1-home.png
 echo "HOME: $(texts)" >> shots/report.txt
+echo "AUTOPING: $(texts)" >> shots/report.txt
+tap '⚡.*'; sleep 8
+echo "MANUALPING: $(texts)" >> shots/report.txt
 tap 'سرورها|Servers'; sleep 4
 adb exec-out screencap -p > shots/2-servers.png
 echo "SERVERS: $(texts)" >> shots/report.txt
@@ -48,7 +51,6 @@ tap 'Start Service|شروع.*|Start.*|اتصال.*|روشن.*'; sleep 4
 tap 'OK|Ok|تأیید|قبول'; sleep 12
 adb exec-out screencap -p > shots/3-connected.png
 echo "CONNECTED: $(texts)" >> shots/report.txt
-adb shell dumpsys connectivity | grep -c 'VPN' >> shots/report.txt
 tap 'تنظیمات|Settings'; sleep 3
 adb exec-out screencap -p > shots/4-settings.png
 adb logcat -d | grep -A25 'FATAL EXCEPTION' | head -60 > shots/crash.txt || true
