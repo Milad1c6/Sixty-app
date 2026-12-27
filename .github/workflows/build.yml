@@ -1,0 +1,68 @@
+name: Build Sixty VPN
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  BOT: SixtyVpnbot          # یوزرنیم ربات فروش (بدون @)
+  UPSTREAM: '2.4.9'         # نسخه‌ی v2rayNG
+  NDK_VERSION: '30.0.16248370'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get v2rayNG source
+        run: git clone --recursive -b "$UPSTREAM" https://github.com/2dust/v2rayNG src
+      - name: Apply Sixty branding
+        run: |
+          unzip -q brand.zip -d .
+          python3 brand/brand.py src
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '14742923'
+          log-accepted-android-sdk-licenses: false
+          packages: 'platforms;android-37.1 build-tools;37.0.0 platform-tools'
+      - name: Install NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --channel=0 --install "ndk;$NDK_VERSION" > /dev/null
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> $GITHUB_ENV
+      - name: Build native libs
+        working-directory: src
+        run: |
+          bash compile-hevtun.sh
+          cp -r libs V2rayNG/app/
+      - name: Download Xray core
+        working-directory: src
+        run: |
+          SHA=$(git -C AndroidLibXrayLite rev-parse HEAD)
+          TAG=$(git ls-remote --tags https://github.com/2dust/AndroidLibXrayLite | grep "^$SHA" | head -1 | sed 's|.*refs/tags/||; s|\^{}$||')
+          test -n "$TAG"
+          mkdir -p V2rayNG/app/libs
+          curl -fL -o V2rayNG/app/libs/libv2ray.aar "https://github.com/2dust/AndroidLibXrayLite/releases/download/$TAG/libv2ray.aar"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build APK
+        working-directory: src/V2rayNG
+        env:
+          KEY_B64: ${{ secrets.KEY_B64 }}
+          KEY_PASS: ${{ secrets.KEY_PASS }}
+        run: |
+          test -n "$KEY_B64" || { echo "::error::Secret KEY_B64 is missing"; exit 1; }
+          echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/sixty.p12"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          chmod +x gradlew
+          ./gradlew licensePlaystoreReleaseReport -PNDK_VERSION="$NDK_VERSION"
+          ./gradlew assemblePlaystoreRelease -PNDK_VERSION="$NDK_VERSION" \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/sixty.p12" \
+            -Pandroid.injected.signing.store.password="$KEY_PASS" \
+            -Pandroid.injected.signing.key.alias=sixty \
+            -Pandroid.injected.signing.key.password="$KEY_PASS"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SixtyVPN
+          path: |
+            src/V2rayNG/app/build/outputs/apk/*/release/*arm64-v8a*.apk
+            src/V2rayNG/app/build/outputs/apk/*/release/*universal*.apk
